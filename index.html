@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Frequency Mixer | Simple Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: #f1f5f9; font-family: sans-serif; overflow: hidden; }
+        canvas { touch-action: none; cursor: pointer; }
+        .data-card { background: #1e293b; border: 2px solid #334155; border-radius: 8px; }
+        .number-chip { 
+            display: inline-block; 
+            background: #334155; 
+            padding: 2px 8px; 
+            margin: 2px; 
+            border-radius: 4px; 
+            font-weight: bold;
+            color: #38bdf8;
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        .error-shake { animation: shake 0.2s ease-in-out 0s 2; }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center min-h-screen p-4">
+
+    <div class="mb-6 text-center">
+        <h1 class="text-3xl font-bold text-white mb-1">Frequency Mixer: Easy Mode</h1>
+        <p class="text-slate-400">Count the numbers and set the bar heights!</p>
+    </div>
+
+    <!-- Data Display -->
+    <div class="w-full max-w-2xl mb-6 p-4 data-card shadow-lg">
+        <div class="text-xs uppercase text-slate-500 mb-2 font-bold tracking-widest text-center">Numbers to Sort (Smallest to Largest):</div>
+        <div id="data-list" class="flex flex-wrap justify-center gap-1">
+            <!-- Numbers generated here -->
+        </div>
+    </div>
+
+    <!-- Canvas Game -->
+    <div class="relative">
+        <canvas id="gameCanvas" width="600" height="350" class="rounded-lg bg-slate-900 border border-slate-700 transition-colors duration-300"></canvas>
+    </div>
+
+    <div class="mt-6 flex gap-4">
+        <button id="checkBtn" class="bg-emerald-500 hover:bg-emerald-400 text-slate-900 px-10 py-3 rounded-lg font-bold text-lg transition-transform active:scale-95">
+            Check My Chart
+        </button>
+        <button id="resetBtn" class="bg-slate-700 hover:bg-slate-600 text-white px-6 py-3 rounded-lg font-medium">
+            Reset
+        </button>
+    </div>
+
+    <div id="feedback" class="mt-4 h-8 text-lg font-bold text-center"></div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const dataList = document.getElementById('data-list');
+        const feedback = document.getElementById('feedback');
+
+        let level = 1;
+        let intervals = [];
+        let playerFreqs = [];
+        let targetFreqs = [];
+        let currentData = [];
+        let errorIndices = []; // Tracks which bars are wrong
+        let isWinState = false;
+
+        function initLevel() {
+            currentData = [];
+            intervals = [];
+            errorIndices = [];
+            isWinState = false;
+            canvas.style.borderColor = "#334155";
+            
+            // Fixed easy intervals
+            for (let i = 0; i < 4; i++) {
+                intervals.push({ min: i * 10, max: (i * 10) + 9 });
+            }
+            
+            playerFreqs = [0, 0, 0, 0];
+            targetFreqs = [0, 0, 0, 0];
+
+            // Generate small amount of data
+            const amount = 8 + level; 
+            for (let i = 0; i < amount; i++) {
+                const val = Math.floor(Math.random() * 40);
+                currentData.push(val);
+                const idx = Math.floor(val / 10);
+                targetFreqs[idx]++;
+            }
+
+            currentData.sort((a, b) => a - b);
+            displayData();
+            draw();
+        }
+
+        function displayData() {
+            dataList.innerHTML = '';
+            currentData.forEach(num => {
+                const span = document.createElement('span');
+                span.className = 'number-chip';
+                span.innerText = num;
+                dataList.appendChild(span);
+            });
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            const margin = 60;
+            const chartWidth = canvas.width - (margin * 2);
+            const chartHeight = canvas.height - 80;
+            const barWidth = chartWidth / intervals.length;
+
+            // Draw axis
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(margin, 20);
+            ctx.lineTo(margin, canvas.height - 50);
+            ctx.lineTo(canvas.width - margin, canvas.height - 50);
+            ctx.stroke();
+
+            // Draw Bars
+            intervals.forEach((range, i) => {
+                const x = margin + (i * barWidth);
+                const h = (playerFreqs[i] / 10) * chartHeight;
+                const y = (canvas.height - 50) - h;
+
+                // Set Color based on check state
+                if (isWinState) {
+                    ctx.fillStyle = '#10b981'; // Success Green
+                } else if (errorIndices.includes(i)) {
+                    ctx.fillStyle = '#f43f5e'; // Error Red
+                } else {
+                    ctx.fillStyle = '#38bdf8'; // Normal Blue
+                }
+                
+                ctx.fillRect(x + 10, y, barWidth - 20, h);
+                
+                // Labels
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = 'bold 12px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(`${range.min}-${range.max}`, x + barWidth/2, canvas.height - 30);
+
+                // Frequency Count
+                if(playerFreqs[i] > 0) {
+                    ctx.fillStyle = 'white';
+                    ctx.fillText(playerFreqs[i], x + barWidth/2, y - 10);
+                }
+            });
+
+            // Vertical scale
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#475569';
+            for(let i=0; i<=10; i+=2) {
+                const y = (canvas.height - 50) - (i/10 * chartHeight);
+                ctx.fillText(i, margin - 10, y + 5);
+            }
+        }
+
+        canvas.addEventListener('click', (e) => {
+            if (isWinState) return; // Disable clicks during win animation
+
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const margin = 60;
+            const barWidth = (canvas.width - (margin * 2)) / intervals.length;
+
+            if (x > margin && x < canvas.width - margin) {
+                const idx = Math.floor((x - margin) / barWidth);
+                playerFreqs[idx] = (playerFreqs[idx] + 1) % 11;
+                
+                // Reset error highlight for this bar once user changes it
+                errorIndices = errorIndices.filter(item => item !== idx);
+                feedback.innerText = "";
+                draw();
+            }
+        });
+
+        document.getElementById('checkBtn').onclick = () => {
+            errorIndices = [];
+            let allCorrect = true;
+
+            // Compare each bar
+            for (let i = 0; i < targetFreqs.length; i++) {
+                if (playerFreqs[i] !== targetFreqs[i]) {
+                    errorIndices.push(i);
+                    allCorrect = false;
+                }
+            }
+
+            if(allCorrect) {
+                isWinState = true;
+                canvas.style.borderColor = "#10b981";
+                feedback.innerText = "⭐ PERFECT! Everything matches.";
+                feedback.className = "mt-4 h-8 text-lg font-bold text-emerald-400";
+                draw();
+                setTimeout(() => {
+                    level++;
+                    initLevel();
+                    feedback.innerText = "";
+                }, 2000);
+            } else {
+                canvas.classList.add('error-shake');
+                canvas.style.borderColor = "#f43f5e";
+                feedback.innerText = "Check the bars highlighted in red!";
+                feedback.className = "mt-4 h-8 text-lg font-bold text-rose-400";
+                draw();
+                setTimeout(() => canvas.classList.remove('error-shake'), 400);
+            }
+        };
+
+        document.getElementById('resetBtn').onclick = () => {
+            playerFreqs = [0, 0, 0, 0];
+            errorIndices = [];
+            isWinState = false;
+            feedback.innerText = "";
+            canvas.style.borderColor = "#334155";
+            draw();
+        };
+
+        initLevel();
+    </script>
+</body>
+</html>
